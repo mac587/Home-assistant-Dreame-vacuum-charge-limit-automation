@@ -1,0 +1,86 @@
+alias: D20 Pro Plus - Keep Battery Between 80% and 85%
+description: >-
+  Below the low threshold: remove the off-peak restriction. At the cap: block
+  charging with a future window; if that can't be set, fail safe to normal
+  charging.
+triggers:
+  - trigger: state
+    entity_id: sensor.d20_pro_plus_battery_level
+  - trigger: state
+    entity_id: vacuum.d20_pro_plus
+    to: null
+  - trigger: state
+    entity_id: input_boolean.d20_full_charge
+  - trigger: homeassistant
+    event: start
+  - trigger: time_pattern
+    minutes: /5
+conditions:
+  - condition: template
+    value_template: '{{ has_value(''sensor.d20_pro_plus_battery_level'') }}'
+actions:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: '{{ battery < cap - 5 and switch_on }}'
+        sequence:
+          - action: switch.turn_off
+            target:
+              entity_id: switch.d20_pro_plus_off_peak_charging
+      - conditions:
+          - condition: template
+            value_template: |-
+              {{ battery >= cap and (not switch_on
+                 or (window_known and (in_window | bool(false)))) }}
+        sequence:
+          - if:
+              - condition: state
+                entity_id: switch.d20_pro_plus_off_peak_charging
+                state: 'off'
+            then:
+              - action: switch.turn_on
+                target:
+                  entity_id: switch.d20_pro_plus_off_peak_charging
+          - wait_template: |-
+              {{ has_value('time.d20_pro_plus_off_peak_charging_start')
+                 and has_value('time.d20_pro_plus_off_peak_charging_end') }}
+            timeout: '00:01:00'
+            continue_on_timeout: true
+          - if:
+              - condition: template
+                value_template: |-
+                  {{ has_value('time.d20_pro_plus_off_peak_charging_start')
+                     and has_value('time.d20_pro_plus_off_peak_charging_end') }}
+            then:
+              - action: time.set_value
+                target:
+                  entity_id: time.d20_pro_plus_off_peak_charging_start
+                data:
+                  time: '{{ (now() + timedelta(hours=9)).strftime(''%H:%M:00'') }}'
+              - action: time.set_value
+                target:
+                  entity_id: time.d20_pro_plus_off_peak_charging_end
+                data:
+                  time: '{{ (now() + timedelta(hours=15)).strftime(''%H:%M:00'') }}'
+            else:
+              - action: switch.turn_off
+                target:
+                  entity_id: switch.d20_pro_plus_off_peak_charging
+mode: single
+max_exceeded: silent
+variables:
+  cap: '{{ 100 if is_state(''input_boolean.d20_full_charge'', ''on'') else 85 }}'
+  battery: '{{ states(''sensor.d20_pro_plus_battery_level'') | float(50) }}'
+  switch_on: '{{ is_state(''switch.d20_pro_plus_off_peak_charging'', ''on'') }}'
+  window_known: |-
+    {{ has_value('time.d20_pro_plus_off_peak_charging_start')
+       and has_value('time.d20_pro_plus_off_peak_charging_end') }}
+  in_window: |-
+    {% if has_value('time.d20_pro_plus_off_peak_charging_start')
+       and has_value('time.d20_pro_plus_off_peak_charging_end') %}
+      {% set s = today_at(states('time.d20_pro_plus_off_peak_charging_start')) %}
+      {% set e = today_at(states('time.d20_pro_plus_off_peak_charging_end')) %}
+      {{ (s <= now() <= e) if s <= e else (now() >= s or now() <= e) }}
+    {% else %}
+      false
+    {% endif %}

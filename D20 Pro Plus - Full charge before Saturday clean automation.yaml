@@ -1,0 +1,34 @@
+alias: D20 Pro Plus - Full charge before Saturday clean
+description: Allows 100% from 11:30 on Saturdays; resets when cleaning starts or at 18:00.
+triggers:
+  - trigger: time
+    at: '11:30:00'
+    id: start
+  - trigger: state
+    entity_id: vacuum.d20_pro_plus
+    to: cleaning
+    id: stop
+  - trigger: time
+    at: '18:00:00'
+    id: stop
+conditions: []
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: start
+          - condition: time
+            weekday:
+              - sat
+        sequence:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.d20_full_charge
+      - conditions:
+          - condition: trigger
+            id: stop
+        sequence:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.d20_full_charge
+mode: single
