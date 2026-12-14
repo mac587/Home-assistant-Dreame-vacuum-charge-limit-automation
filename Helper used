@@ -1,0 +1,11 @@
+helper used for both automations:
+
+1. Go to Settings → Devices & services Helpers.
+
+2. Tap + Create helper (bottom right).
+
+3. Choose Toggle.
+
+4. Name it d20_full_charge, then tap Create.
+
+That gives you input_boolean.d20_full_charge
